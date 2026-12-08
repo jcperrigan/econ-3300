@@ -1,0 +1,683 @@
+---
+title: "ECON-3300 Final Exam Practice"
+output: 
+  html_document:
+    toc: yes
+    toc_depth: 2
+    df_print: kable
+    highlight: tango
+    includes:
+      in_header: wcag-overrides.html
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+library(car)
+library(AER)
+library(wooldridge)
+library(lmtest) 
+library(plm)
+library(fixest)
+options(scipen = 999)
+```
+
+
+```{r}
+source("reporting.R")
+```
+
+# Final Exam Practice
+## Due: Monday, December 11, 2024 8:40 pm US Central Time
+
+
+### Retrieving your work
+
+This exam is written in Markdown. The .Rmd file can be rendered as an .html file for easier viewing. 
+
+Once you have opened the .Rmd file, you may begin writing your answers beneath each problem. Do not remove any of the original problems from the file, because that makes it more difficult for the me to grade your assignment. 
+
+### Submitting your work
+
+When you upload your exam files to Canvas, you are to submit ***two*** files:
+
+a. Your reproducible document file (.Rmd) which should be saved as exam02-practice-ID.Rmd. For example, my final file would be saved as exam02-practice-jperrigan.Rmd.
+
+b. Your rendered reproducible document file (.html) which should be saved as exam02-practice-ID.html. For example, my final file would be saved as exam02-practice-jperrigan.html.
+
+**A proper submission means that the files are correctly named and formatted. I will grade the final file submitted before the due date and time. Remember the .Rmd file needs to render properly to .html before submitting.** 
+
+
+***
+
+All students are expected to complete all problems.
+
+***Do not change anything in this file above the double line. Doing so will prevent your exam from being graded.***
+
+
+***
+***
+
+**Description:** Use this description for questions 1-5:
+
+A researcher is studying data on NCAA men's basketball teams. They collected data in 2017 from sources including espn.com. 
+
+The variables include:
+
+* $prerpi$: the rank at the team at the beginning of the current season,
+
+* $recruitrank$: national ranking of the recruiting class (1 indicates the best recruiting class),
+
+* $winperc$: winning percentage in percentage points,
+
+* $coachexper$: coach's number of years of coaching experience,
+
+* $power5$: a binary variable indicating whether a team is in a Power Five conference (= 1 if yes), and
+
+* $tourney$: a binary variable indicating whether a team made the NCAA final tournament.
+
+
+**#1** 
+
+**Problem:**  The researcher estimates the following linear probability model:
+
+```{r, results = "asis"}
+data('ncaa_rpi')
+
+lpm_mod = lm(tourney ~ prerpi + winperc + coachexper + power5, data = ncaa_rpi)
+
+#coeftest(lpm_mod, vcov. = vcovHC, type = "HC1")
+mk_coeftab_robust(lpm_mod, robust_type = "HC1", caption = "linear probability model")
+```
+
+
+Given these results and holding all other variables constant at their means, what is the **difference** in probability that a team with a 70% win percentage makes the tournament compared to a team with a 90% win percentage?
+
+Save your answer to "prob01." Save your answer as a percentage point probability difference (i.e., 10 instead of 0.10)
+
+```{r, problem01}
+#prob01 = 
+cat("the probability difference is", coeftest(lpm_mod, vcov. = vcovHC, type = "HC1")[3,1] * 20 * 100)
+```
+
+
+Estimated in the same way as an OLS model (minimizing the sum of the squared residuals), EXCEPT that the dependent variable is binary. Because Y is binary, instead of being $Y = \beta_0 + \beta_1 x_1 + \dots + \beta_k x_k + u$, in a LPM the regression function corresponds to the probability $P(Y = 1|X)$.
+
+The estimator $\hat{\beta}$ on a regressor $x_i$ is the change in probability that $Y = 1$ associated with a unit change in $x_i$.
+
+Given a 20 unit difference in $x_i$, in this case $winperc$, to find the difference in the predicted probability that $Y = 1$ we multiply the coefficient by 20. 
+
+Where did the other variables go, I thought we were holding them constant at their means?
+
+Still a linear model, and with a linear model:
+
+$\hat{y} = \hat{\beta}_0 + \hat{\beta}_1 x_1 + \hat{\beta}_2 x_2$: $\frac{\partial \hat{y}}{\partial x_1} = \hat{\beta}_1$
+***
+
+**#2** 
+
+
+**Problem:**  
+
+a) Perform a test for heteroskedasticity for the model from question 1. Is there evidence for heteroskedasticity in the model? 
+
+b) What problems does heteroskedasticity cause in regression models? What options do you have to fix the issue of heteroskedasticity? 
+
+Save your answer as a string to "prob02."
+
+
+**Answer:**
+
+```{r, problem02}
+#prob02 = 
+cat("the p-value from the BP test is", bptest(lpm_mod)$p.value)
+```
+
+The Breusch Pagan test is used to test for heteroskedasticity in a linear regression model. It's testing whether the variance of the errors from a regression is dependent on the values of the independent variables.
+
+We use the squared residuals from the model as a stand in for the variance of the errors. 
+
+Since the calculated test stat exceeds the critical value (we know this is the case because the p value is less than .05), we can reject the null hypothesis of homoskedasticity which means there is heteroskedasticity in the data/ model. 
+
+In an LPM there will always be heteroskedasticity. In an LPM, $Y_i \in \{0,1\}$ follows a Bernoulli distribution with
+
+$$
+E[Y_i \mid X_i] = p_i = X_i \beta
+$$
+and
+
+$$
+Var(Y_i \mid X_i) = p_i (1-p_i)
+$$
+
+Since the error term is $u_i = Y_i - p_i$, 
+
+$$
+Var(u_i \mid X_i) = p_i (1 - p_i)
+$$
+Because $p_i = X_i \beta$, the variance depends on $X_i$, so it's not constant. That means that heteroskedasticity is inherent in the LPM.
+
+***
+
+**#3** 
+
+**Problem:**  The researcher estimates the following probit model:
+
+```{r, results = "asis"}
+probit_mod = glm(tourney ~ prerpi + winperc + coachexper + power5, family = binomial(link = "probit"), data = ncaa_rpi)
+
+#coeftest(probit_mod, vcov. = vcovHC, type = "HC1")
+
+mk_coeftab_robust(probit_mod, robust_type = "HC1", caption = "probit model")
+
+
+```
+
+a. Given these results and holding all other variables constant at their means, what is the **difference** in probability that a team with a 70% win percentage makes the tournament compared to a team with a 90% win percentage? 
+
+b. Explain how the probit link function works. In your answer, be sure to explain why the standard normal CDF $\Phi(\cdot)$ is used instead of a linear function
+
+Save your answer to "prob03." Save your answer to part a as a percentage point probability difference (i.e., 10 instead of 0.10). Save your answer to part b as a string, or below the code chunk.
+
+
+**Answer:**
+
+```{r, problem03}
+#prob03 = 
+
+z1 = coeftest(probit_mod, vcov. = vcovHC, type = "HC1")[1,1] +
+  coeftest(probit_mod, vcov. = vcovHC, type = "HC1")[2,1] * mean(ncaa_rpi$prerpi) +
+  coeftest(probit_mod, vcov. = vcovHC, type = "HC1")[3,1] * 70 +
+  coeftest(probit_mod, vcov. = vcovHC, type = "HC1")[4,1] * mean(ncaa_rpi$coachexper) +
+  coeftest(probit_mod, vcov. = vcovHC, type = "HC1")[5,1] * mean(ncaa_rpi$power5)
+
+
+z2 = coeftest(probit_mod, vcov. = vcovHC, type = "HC1")[1,1] +
+  coeftest(probit_mod, vcov. = vcovHC, type = "HC1")[2,1] * mean(ncaa_rpi$prerpi) +
+  coeftest(probit_mod, vcov. = vcovHC, type = "HC1")[3,1] * 90 +
+  coeftest(probit_mod, vcov. = vcovHC, type = "HC1")[4,1] * mean(ncaa_rpi$coachexper) +
+  coeftest(probit_mod, vcov. = vcovHC, type = "HC1")[5,1] * mean(ncaa_rpi$power5)
+
+cat("the probability difference according to the probit model is", (pnorm(z2) - pnorm(z1)) * 100)
+```
+
+For a probit model with $Y$ as a binary variable, the model is
+
+$$
+P(Y = 1 \mid X) = \Phi(\beta_0 + \beta_1 x_1 + \beta_2 x_2 + \dots + \beta_k x_k)
+$$
+where $\Phi(\cdot)$ is the cumulative standard normal distribution function.
+
+The predicted probability that Y = 1 is calculated in two steps:
+
+1. Compute $z = \beta_0 + \beta_1 x_1 + \beta_2 x_2 + \dots + \beta_k x_k)$
+2. Look up $\Phi(z)$ by calling `pnorm()`
+
+$\beta_j$ is the effect on $z$ of a one unit change in regressor $x_j$ holding constant all the other regressors.
+
+
+***
+
+**#4** 
+
+**Problem:**  The researcher estimates the following logit model:
+
+```{r, results = "asis"}
+logit_mod = glm(tourney ~ prerpi + winperc + coachexper + power5, family = binomial(link = "logit"), data = ncaa_rpi)
+
+#coeftest(logit_mod, vcov. = vcovHC, type = "HC1")
+
+mk_coeftab_robust(logit_mod, robust_type = "HC1", caption = "logit model")
+```
+
+a. Given these results and holding all other variables constant at their means, what is the difference in probability that a team with a 70% win percentage makes the tournament compared to a team with a 90% win percentage?
+
+b. Explain how the logit link function works. In your answer, be sure to explain how the logistic function maps the linear index $X\beta$ into a probability between 0 and 1.
+
+
+Save your answer to "prob04." Save your answer to part a as a percentage point probability difference (i.e., 10 instead of 0.10). Save your answer to part b as a string, or below the code chunk.
+
+
+**Answer:**
+
+```{r, problem04}
+#prob04 = 
+
+```
+
+***
+
+**#5** 
+
+**Problem:**  When might a researcher choose a probit model vs. a logit model vs. a linear probability model? Compare the pros and cons of each.
+
+Save your answer as a string to "prob06." 
+
+
+**Answer:**
+
+```{r, problem05}
+#prob05 = 
+```
+
+LPM: only real benefit is interpretability. 
+
+When you're working with a binary dependent variable, logit or probit is going to be a better bet. 
+
+Logit has an advantage of generating coefficients that can be transformed through exponentiation into an odds ratio.
+
+But if you look at the marginal effects, logit and probit will make essentially the same predictions so if you're focusing on marginal effects the choice probably doesn't matter.
+
+***
+
+**Description:** Use this description for questions 6-9:
+
+A researcher is studying the effect of taxes on cigarette consumption. The panel data includes the following variables:
+
+* $state$: factor indicating state,
+
+* $year$: factor indicating year (1985 or 1995),
+
+* $real\_income$ : the deflated total state personal income,
+
+* $real\_tax$: the average state, federal, and average local excise taxes for the fiscal year (deflated), and
+
+* $packs$: the number of packs bought per capita.
+
+
+```{r}
+data('CigarettesSW')
+
+cigs = pdata.frame(CigarettesSW, index = c('state', 'year'))
+
+cigs$real_tax = cigs$tax / cigs$cpi
+cigs$real_income = cigs$income / cigs$cpi
+```
+
+**#6** 
+
+**Problem:**  This research into cigarette consumption is based on data from the U.S. in the years 1985 and 1995. 
+
+Use the concept of external validity to consider to what other settings this research could be generalized.
+
+Save your answer as a string to "prob06."
+
+
+**Answer:**
+
+```{r, problem06}
+#prob06 = 
+
+```
+
+
+***
+```{r}
+library(sandwich)
+library(broom)
+library(kableExtra)
+```
+
+
+```{r}
+fe_mod_plm <- plm(packs ~ log(real_income) + log(real_tax),
+              data = cigs,
+              effect = "individual",
+              model = "within")
+
+#coeftest(fe_mod_plm, vcov = vcovHC(fe_mod_plm, type = "HC1", cluster = "group"))
+
+```
+
+```{r, echo = FALSE}
+V_cluster <- sandwich::vcovHC(
+  fe_mod_plm,
+  type = "HC1",
+  cluster = "group"
+)
+
+fe_results <- lmtest::coeftest(fe_mod_plm, vcov. = V_cluster) |>
+  broom::tidy() |>
+  dplyr::mutate(
+    term = dplyr::recode(
+      term,
+      "log(real_income)" = "Log real income",
+      "log(real_tax)" = "Log real cigarette tax"
+    ),
+    p.value = format.pval(p.value, digits = 3, eps = 0.001)
+  )
+
+kableExtra::kbl(
+  fe_results,
+  format = "html",
+  caption = paste(
+    "individual fixed-effects estimates",
+    "with HC1 standard errors clustered by state"
+  ),
+  col.names = c(
+    "Predictor", "Estimate", "Clustered standard error",
+    "t statistic", "p-value"
+  ),
+  digits = 3,
+  align = c("l", "r", "r", "r", "r"),
+  escape = TRUE
+) |>
+  kableExtra::kable_styling(full_width = FALSE)
+```
+
+
+```{r, results = "asis"}
+fe_mod_fx <- feols(packs ~ log(real_income) + log(real_tax) | state, data = cigs)
+
+mk_coeftab(fe_mod_fx, caption = "fixed effects model, clustered robust standard errors")
+```
+
+**#7** 
+
+**Problem:** What are the assumptions being made in the fixed effects model above? What are the consequences of violating those assumptions with regards to model validity and interpretation?
+
+Save your answer as a string to "prob07." 
+
+
+**Answer:**
+
+```{r, problem07}
+#prob07 = 
+
+```
+
+```{r}
+cat("for a given state, in a year where real tax is 10% higher than it typically is for that state, we'd predict packs bought per capita to be different by", coeftest(fe_mod_plm, vcov = vcovHC(fe_mod_plm, type = "HC1", cluster = "group"))[2,1]*log(1.1))
+```
+
+Put another way, since we have a coefficient of approximately $-50$, we can say that for a given state, in a year where the log of real tax is one unit higher than it typically is for that state, then we'd expect packs bought per capita to be 50 packs lower than it typically is for that state
+
+Now, since it's logged, we can use the approximation here and say that if real tax is $1\%$ higher than it typically is for that state, we would expect packs bought per capita to be $-50/100$ or $0.5$ packs lower than it typically is for that state. 
+
+
+
+One assumption is about the error, which is that the expected value of the error is zero across all time periods. 
+
+This assumption means that the error is uncorrelated with ALL observations of variable X for the entity i over time.
+
+Another important assumption is that variables are i.i.d across entities. This lets us control for variation ACROSS states but that are constant WITHIN the states over. 
+
+A threat to internal validity is whether or not this unobserved cross state variation is actually constant over time or not. Is it possible that there were changes in attitudes toward smoking that changed within states between the two years in the data set? If that's true, then we can't fix the entity on that dimension of variance anymore, because that's something that changed within the entity. In that case, we couldn't control for that time invariant omitted variable because now it changes over time.
+***
+
+**#8** 
+
+The researcher wants to answer the following question: What is the predicted difference in cigarette packs purchased per capita when comparing two states with a 10% difference in the real cigarette tax?  
+
+Consider the following two models:
+
+$packs_{it} = \beta_0 + \beta_1 ln(real\_tax_{it}) + \alpha_i + u_{it}$ 
+
+$packs_{it} = \beta_0 + \beta_1 ln(real\_tax_{it}) + \gamma_t + u_{it}$ 
+
+where $\alpha_i$ represent state fixed effects and $\gamma_t$ represent year fixed effects.
+
+a) Which model is more appropriate for this research question: the model with time fixed effects or the model with state fixed effects?
+
+Briefly explain your reasoning.
+
+b) Estimate the model you chose in part (a). Report the coefficient on `real_tax`.
+
+c) Using your estimated coefficient, calculate the predicted difference in cigarette packs purchased per capita for two states that differ by 10% in real cigarette taxes. Interpret your result in words.
+
+
+Save your models result summary from part b to "prob08". Save your answers to parts a and c as strings, or below the code chunk. 
+
+
+**Answer:**
+
+```{r, problem08}
+#prob08 = 
+time_mod_plm <- plm(packs ~ log(real_income) + log(real_tax),
+              data = cigs,
+              effect = "time",
+              model = "within")
+
+
+#coeftest(time_mod_plm, vcov = vcovHC(fe_mod_plm, type = "HC1", cluster = "group"))
+```
+
+```{r, echo = FALSE}
+V_cluster <- sandwich::vcovHC(
+  time_mod_plm,
+  type = "HC1",
+  cluster = "group"
+)
+
+time_fe_results <- lmtest::coeftest(time_mod_plm, vcov. = V_cluster) |>
+  broom::tidy() |>
+  dplyr::mutate(
+    term = dplyr::recode(
+      term,
+      "log(real_income)" = "Log real income",
+      "log(real_tax)" = "Log real cigarette tax"
+    ),
+    p.value = format.pval(p.value, digits = 3, eps = 0.001)
+  )
+
+kableExtra::kbl(
+  time_fe_results,
+  format = "html",
+  caption = paste(
+    "time fixed-effects estimates",
+    "with HC1 standard errors clustered by state"
+  ),
+  col.names = c(
+    "Predictor", "Estimate", "Clustered standard error",
+    "t statistic", "p-value"
+  ),
+  digits = 3,
+  align = c("l", "r", "r", "r", "r"),
+  escape = TRUE
+) |>
+  kableExtra::kable_styling(full_width = FALSE)
+```
+
+
+```{r, results = "asis"}
+time_mod_dummies <- lm(packs ~ log(real_income) + log(real_tax) + factor(year), data = cigs)
+
+mk_coeftab_robust(time_mod_dummies, robust_type = "HC1", caption = "time mod with dummies")
+```
+
+In this case, the time fixed effects model would be more appropriate. That's because we're comparing two entities to one another. A fixed effects model compares one entity to itself over time. A time fixed effects model compares entities to each other. 
+
+Sometimes it's easier to see with the year dummies. The intercept represents the 1985 baseline. 
+
+The coefficient on tax here means that, when tax increases by $\hat{\beta}$ units above its mean level for time period $t$, the outcome (here, packs bought per capita) is expected to change by $\hat{\beta}$ units from time period $t$'s typical level.
+
+Put another way, since we have a coefficient of approximately $-43$, we can say that for a given year, in a state where log real tax is one unit higher than it typically is for that year, then we'd expect packs bought per capita to be 43 packs lower than it typically is for that year.
+
+We can use the log approximation and say that, for a given year, in a state where log real tax is $1\%$ higher than the mean for that year, we'd expect packs bought per capita to be approximately $-43/100$ or $0.43$ packs lower than it typically is for that year.
+
+```{r}
+cat("for a given year, in a state where real tax is 10% higher than it typically is for that year, we'd predict packs bought per capita to be different by",coeftest(time_mod_plm, vcov = vcovHC(fe_mod_plm, type = "HC1", cluster = "group"))[2,1]*log(1.1))
+```
+
+Time fixed effects is more appropriate because we're comparing states to each other. Fixed effects models let us compare entities to themselves over time while time fixed effects model let us compare entities to each other. 
+
+
+```{r, results = "asis"}
+time_mod_fx <- feols(packs ~ log(real_income) + log(real_tax) | year, 
+                     cluster = ~ state, data = cigs)
+
+mk_coeftab(time_mod_fx, caption = "time fixed effects model, clustered standard errors")
+```
+***
+
+
+We'll use `base_did` from `fixest`. This is a simulated panel with 10 periods. `treat` that tells us who got treated. `post` tells us when the treatment starts. `y` is the outcome.
+
+```{r}
+data("base_did", package = "fixest")
+```
+
+Let's calculate the average outcome for each group pre and post treatment and then use those four means to calculate the DiD estimate. We'll then confirm with a regression.
+
+```{r}
+means <- with(base_did, tapply(y, list(treat = treat, post = post), mean))
+```
+
+
+```{r}
+treat_change <- means["1", "1"] - means["1", "0"]
+control_change <- means["0", "1"] - means["0","0"]
+
+cat("the difference in means between the treated and control groups is", treat_change - control_change)
+```
+
+```{r}
+did <- feols(y ~ treat * post, data = base_did, vcov = ~id)
+#summary(did)
+```
+
+
+```{r, results = "asis"}
+mk_coeftab(did, caption = "DiD model, clustered standard errors")
+```
+
+Simulated panel, 10 periods, `treat` identifies individuals who were assigned to treatment, `post` turns on in period 6, y is the outcome.
+
+
+#9
+
+Calculate the average outcome for each group pre and post treatment. Then we'll use those four means to calculate the DiD estimate. Then we'll check it with a regression. Then we'll discuss what assumption lets us use the control group to estimate what would have happened to the treated group without treatment.
+
+```{r}
+means <- with(base_did, tapply(y, list(treat = treat, post = post), mean))
+```
+
+
+```{r}
+treat_change <- means["1", "1"] - means["1", "0"]
+control_change <- means["0", "1"] - means["0", "0"]
+
+cat("the difference in means between the treated and control groups is", treat_change - control_change)
+```
+
+```{r}
+did <- feols(y ~ treat * post, data = base_did, vcov = ~id)
+#summary(did)
+```
+
+
+```{r, results = "asis"}
+mk_coeftab(did, caption = "DiD model, clustered standard errors")
+```
+
+We see that the two ways of doing it give the same estimate. The interaction is the treated group's pre to post change minus the control group's pre to post change. The parallel trends assumption means that we're assuming that, without treatment, the treated group would have behaved like the control group. Without treatment, the treated group's mean would have changed by the same amount as the control group's mean. The groups can start at different levels, we're only talking about changes here.
+
+
+***
+
+#10
+
+What if we only keep periods 1-5, before the treatment actually begins. Let's pretend treatment started in period 4 and run a DiD model comparing individuals who eventually recieve treatment with those who never do. In this case, what is the interaction coefficient measuring and what would a statistically signifiant estimate tell us?
+
+```{r, results = "asis"}
+placebo_data <- subset(base_did, period <= 5)
+placebo_data$placebo_post <- as.integer(placebo_data$period >= 4)
+
+placebo_did <- feols(
+  y ~ treat * placebo_post,
+  data = placebo_data,
+  vcov = ~id
+)
+
+#summary(placebo_did)
+
+mk_coeftab(placebo_did, caption = "placebo DiD model")
+```
+
+The interaction here is measuring how much the treated/ control gap changed from periods 1-3 to periods 4-5. Actual treatment begins in period 6.
+
+A large, statistically significant result would show that the groups were already moving differently over the pre-treatment window, and that would make the control group's trend less credible as a counterfactual. An estimate near zero with a narrow confidence interval supports the comparison. Parallel trends after period 5 would still be an assumption. 
+
+
+***
+
+#11 
+
+How does the ridge penalty shrink a coefficient? Let's say we have some centered data:
+
+```{r}
+x <- c(-2, -1, 1, 2)
+y <- c(-4, -1, 3, 4)
+```
+
+What ridge does is it picks the coefficient that minimizes
+
+$$
+\sum_i (y_i - \beta x_i)^2 + \lambda \beta^2
+$$
+
+Let's estimate the coefficient for some penalty values (note: intercept is typically excluded from the penalty):
+
+```{r}
+lambda <- c(0, 10, 40)
+
+ridge_beta <- sapply(lambda, function(lam) {
+  sum(x * y) / (sum(x^2) + lam)
+})
+
+data.frame(lambda, ridge_beta) |>
+  kableExtra::kbl(
+    format = "html",
+    caption = "Estimated slope at three ridge penalty values. A penalty of zero gives the OLS slope.",
+    col.names = c("Penalty (lambda)", "Estimated slope"),
+    digits = 3,
+    align = c("r", "r")
+  )
+```
+
+
+```{r, results = "asis"}
+simple_mod <- lm(y ~ x)
+
+mk_coeftab(simple_mod, caption = "simple mod (shrinkage)")
+```
+
+When $\lambda = 0$, there isn't a penalty, it reduces to OLS. As lambda gets bigger, it shrinks the slopes toward zero. This reduces variance. It also stabilizes estimates when predictors  are collinear or when we have more predictors than observations. If we have very large values of $\lambda$, the coefficients are heavily shrunken toward zero, which increases bias and risks underfitting. Ridge shrinks a coefficient without setting it exactly equal to zero.
+
+#12 
+
+Let's now compare the ridge and Lasso estimates. 
+
+$$
+\sum_i (y_i - \beta x_i)^2 + \lambda \mid \beta \mid
+$$
+
+
+```{r}
+lambda <- c(0, 10, 40)
+
+ols_num <- sum(x*y)
+x_sq_sum <- sum(x^2)
+
+ridge_beta <- sapply(lambda, function(lam) {
+  ols_num / (x_sq_sum + lam)
+})
+
+lasso_beta <- sapply(lambda, function(lam) {
+  sign(ols_num) *
+    max(abs(ols_num) - lam / 2, 0) / 
+    (x_sq_sum)
+})
+
+data.frame(lambda, ridge_beta, lasso_beta) |>
+  kableExtra::kbl(
+    format = "html",
+    caption = "Estimated slopes at three penalty values. A penalty of zero gives the OLS slope.",
+    col.names = c("Penalty (lambda)", "Est. slope (ridge)", "Est. slope (lasso)"),
+    digits = 3,
+    align = c("r", "r", "r")
+  )
+```
+
+At $\lambda = 40$, ridge still has an estimate for the coefficient but Lasso sets it equal to zero. Both methods shrink coefficients. Lasso can actually eliminate a predictor by setting its coefficient equal to zero. A larger penalty increases shrinkage. Choosing the right penalty means balancing simplicity against prediction accuracy. But overfitting can also result in being less precise when making predictions on out of sample data.
+
+*** 
